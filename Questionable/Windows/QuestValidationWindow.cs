@@ -56,7 +56,7 @@ internal sealed class QuestValidationWindow : LWindow
         using ImRaii.TableDisposable table = ImRaii.Table("QuestSelection", 6, ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollY);
         if (!table)
         {
-            ImGui.Text("Not table");
+            ImGui.Text(_L("Could not display validation results"));
             return;
         }
 

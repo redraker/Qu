@@ -356,7 +356,7 @@ internal sealed class DebugConfigComponent
                 if (Configuration.Advanced.Debug)
                 {
                     bool stopMsq = Configuration.Advanced.StopMSQ;
-                    if (ImGui.Checkbox("Stop MSQ", ref stopMsq))
+                    if (ImGui.Checkbox(_L("Stop MSQ"), ref stopMsq))
                     {
                         Configuration.Advanced.StopMSQ = stopMsq;
                         Save();
