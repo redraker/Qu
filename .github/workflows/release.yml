@@ -2,7 +2,7 @@ name: Auto release on watched branch push
 
 on:
   push:
-    branches: [ new-main, testing ]
+    branches: [ new-main, testing, localization/ko ]
     # Path-only commits ship via publish-paths.yml as a separate data bundle and must not
     # trigger a full plugin release. Mixed commits (code + paths) still release normally.
     paths-ignore:
@@ -23,9 +23,58 @@ permissions:
   contents: write
 
 jobs:
+  build-korean-test:
+    name: Build Korean test package
+    if: github.ref == 'refs/heads/localization/ko'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Download Dalamud
+        run: |
+          curl -fsSL https://goatcorp.github.io/dalamud-distrib/stg/latest.zip -o dalamud.zip
+          unzip -q dalamud.zip -d .dalamud
+      - name: Build Release package
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: |
+          if [[ -z "$SIXLABORS_LICENSE_KEY" ]]; then
+            SIXLABORS_LICENSE_KEY="$(curl -fsSL https://static.qstxiv.dev/sixlabors.lic)"
+            echo "::add-mask::$SIXLABORS_LICENSE_KEY"
+            export SIXLABORS_LICENSE_KEY
+          fi
+          dotnet build Questionable/Questionable.csproj -c Release -f net10.0-windows             -p:EnableWindowsTargeting=true -p:DalamudLibPath="$PWD/.dalamud/"
+      - name: Verify archive and Korean resource
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          archive = Path("Questionable/dist/Questionable/latest.zip")
+          with ZipFile(archive) as package:
+              assert package.testzip() is None
+              assert {"Questionable.dll", "Questionable.json", "Resources/I18N.xml"} <= set(package.namelist())
+              xml = package.read("Resources/I18N.xml")
+              assert xml == Path("Questionable/Resources/I18N.xml").read_bytes()
+              entries = ElementTree.fromstring(xml).findall("Entry")
+              assert entries
+              assert all(entry.findtext("Value[@lang='ko']") for entry in entries)
+          print(f"Verified {len(entries)} Korean resource entries.")
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Questionable-ko-${{ github.sha }}
+          path: Questionable/dist/Questionable/latest.zip
+          if-no-files-found: error
+
   detect-version-change:
     runs-on: ubuntu-latest
-    if: contains(fromJson(vars.RELEASE_USERNAMES), github.actor)
+    if: github.ref != 'refs/heads/localization/ko' && contains(fromJson(vars.RELEASE_USERNAMES), github.actor)
     outputs:
       version: ${{ steps.get-version.outputs.version }}
       should-release: ${{ steps.check-release.outputs.should-release }}
